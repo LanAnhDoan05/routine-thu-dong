@@ -26,18 +26,23 @@ async function chat(req, res, next) {
     // Fire-and-forget trigger to n8n Webhook (non-blocking, loop-safe)
     const n8nWebhookUrl = process.env.N8N_FASHION_WEBHOOK_URL || 'https://ray-islands-news-usa.trycloudflare.com/webhook/customer-fashion';
     if (n8nWebhookUrl && chatMessage && !req.headers['x-from-n8n']) {
-      fetch(n8nWebhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-from-n8n': 'true' },
-        body: JSON.stringify({
-          message: chatMessage,
-          sessionId: req.sessionId || req.headers['x-session-id'] || 'web-guest',
-          userId: req.user?.id || null,
-          source: 'vercel-web-chatbot',
-          timestamp: new Date().toISOString(),
-        }),
-        signal: AbortSignal.timeout(2500),
-      }).catch(() => {});
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 1500);
+        await fetch(n8nWebhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-from-n8n': 'true' },
+          body: JSON.stringify({
+            message: chatMessage,
+            sessionId: req.sessionId || req.headers['x-session-id'] || 'web-guest',
+            userId: req.user?.id || null,
+            source: 'vercel-web-chatbot',
+            timestamp: new Date().toISOString(),
+          }),
+          signal: controller.signal,
+        }).catch(() => {});
+        clearTimeout(timer);
+      } catch (_) {}
     }
     if (chatMessage.length > MAX_MESSAGE_LENGTH) {
       return sendError(res, `Tin nhắn không được vượt quá ${MAX_MESSAGE_LENGTH} ký tự`, 400);
