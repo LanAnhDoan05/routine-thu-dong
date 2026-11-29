@@ -149,9 +149,6 @@ class BaseAgent {
 
       // Đưa kết quả của các công cụ vào context cho Gemini suy luận tiếp
       contents.push({ role: 'user', parts: functionResponses });
-      
-      // Nghỉ ngắn để giãn cách request
-      await new Promise((resolve) => setTimeout(resolve, 200));
     }
 
     // 4. Trích xuất phản hồi văn bản cuối cùng

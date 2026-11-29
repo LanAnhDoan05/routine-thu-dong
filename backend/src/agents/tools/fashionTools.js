@@ -11,6 +11,16 @@ const orderService = require('../../services/orderService');
 const permissionEngine = require('../core/PermissionEngine');
 const { normalizeFashionQuery } = require('../../utils/fashionThesaurus');
 
+let catalogCache = { items: null, expiresAt: 0 };
+async function getCachedCatalog() {
+  if (catalogCache.items && Date.now() < catalogCache.expiresAt) {
+    return catalogCache.items;
+  }
+  const { items } = await productService.getProducts({ page: 1, limit: 1000 });
+  catalogCache = { items, expiresAt: Date.now() + 60000 };
+  return items;
+}
+
 function registerFashionTools() {
   // 1. Tool: search_products
   toolRegistry.register({
@@ -35,13 +45,15 @@ function registerFashionTools() {
       const page = Math.max(1, Number(args.page) || 1);
       const limit = Math.min(20, Math.max(1, Number(args.limit) || 8));
       const gender = ['men', 'women', 'unisex'].includes(args.gender) ? args.gender : undefined;
+      const minPrice = Number(args.priceMin) || 0;
+      const maxPrice = Number(args.priceMax) || Infinity;
 
-      const { items } = await productService.getProducts({
-        gender,
-        minPrice: Number(args.priceMin) || undefined,
-        maxPrice: Number(args.priceMax) || undefined,
-        page: 1,
-        limit: 1000,
+      const allItems = await getCachedCatalog();
+      const items = allItems.filter((p) => {
+        if (gender && p.gender && p.gender !== gender && p.gender !== 'unisex') return false;
+        const price = Number(p.price) || 0;
+        if (price < minPrice || price > maxPrice) return false;
+        return true;
       });
 
       const keyword = String(args.keyword || '').trim().toLowerCase();

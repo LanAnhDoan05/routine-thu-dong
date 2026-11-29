@@ -24,6 +24,15 @@ async function chat(req, res, next) {
       return sendError(res, 'Vui lòng nhập nội dung câu hỏi hoặc gửi ảnh cho AI Stylist', 400);
     }
 
+    // Fast ACK when n8n echoes back a web-originated message (prevents duplicate parallel Gemini calls)
+    if (req.headers['x-from-n8n'] && req.body.source === 'vercel-production') {
+      return sendSuccess(res, {
+        message: 'Đã ghi nhận yêu cầu từ luồng n8n Fashion Automation.',
+        agentId: 'fashion_agent',
+        mode: 'n8n_workflow_sync',
+      }, 'OK', 200);
+    }
+
     // Fire-and-forget trigger to n8n Webhook (Flow 04 for support/order, Flow 01 for fashion)
     if (chatMessage) {
       const isSupportQuery = /đơn hàng|gặp nhân viên|khiếu nại|đổi hàng|hoàn tiền|hỗ trợ|chăm sóc|tổng đài|ord-/i.test(chatMessage);

@@ -28,8 +28,8 @@ class FashionAgent extends BaseAgent {
         primaryModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
         temperature: 0.2,
         maxOutputTokens: 700,
-        maxToolRounds: 4,
-        maxToolCalls: 5,
+        maxToolRounds: 3,
+        maxToolCalls: 4,
       },
     });
   }
