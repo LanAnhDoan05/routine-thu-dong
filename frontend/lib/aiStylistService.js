@@ -22,7 +22,7 @@ export async function sendStylistChatMessage({
       image,
       conversationId,
     }),
-    timeout: 25000,
+    timeout: 45000,
   });
   if (!res || typeof res.message !== 'string') {
     throw new Error('AI Stylist trả về dữ liệu không hợp lệ.');
