@@ -1,12 +1,19 @@
 const biService = require('../services/businessIntelligenceService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { agentRouter } = require('../agents');
+const { triggerN8nWebhook } = require('../utils/n8nTrigger');
 
 /**
  * GET /api/v1/bi/overview
  */
 async function getOverview(req, res) {
   try {
+    await triggerN8nWebhook(
+      req,
+      'admin-bi-trigger',
+      { period: req.query?.scope || '30d', adminEmail: req.user?.email || 'admin@routine.vn' },
+      { 'x-routine-admin-key': 'routine-admin-key-2026' }
+    );
     const { scope } = req.query;
     const data = await biService.getOverviewKpis({ scope });
     return sendSuccess(res, data, 'Lấy tổng quan KPI kinh doanh thành công');
@@ -69,6 +76,12 @@ async function getCustomerCrm(req, res) {
  */
 async function getAiInsight(req, res) {
   try {
+    await triggerN8nWebhook(
+      req,
+      'admin-bi-trigger',
+      { period: '30d', domain: req.body?.domain || 'GENERAL', adminEmail: req.user?.email || 'admin@routine.vn' },
+      { 'x-routine-admin-key': 'routine-admin-key-2026' }
+    );
     const { domain, customPrompt } = req.body;
     const data = await biService.generateBiAiInsight({ domain, customPrompt });
     return sendSuccess(res, data, 'Tạo nhận xét AI Business Intelligence thành công');

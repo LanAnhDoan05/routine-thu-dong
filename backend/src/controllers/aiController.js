@@ -3,6 +3,7 @@ const aiService = require('../services/aiService');
 const conversationService = require('../services/conversationService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { agentRouter, agentRegistry, permissionEngine } = require('../agents');
+const { triggerN8nWebhook } = require('../utils/n8nTrigger');
 
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_HISTORY_ITEMS = 12;
@@ -23,26 +24,16 @@ async function chat(req, res, next) {
       return sendError(res, 'Vui lòng nhập nội dung câu hỏi hoặc gửi ảnh cho AI Stylist', 400);
     }
 
-    // Fire-and-forget trigger to n8n Webhook (non-blocking, loop-safe)
-    const n8nWebhookUrl = process.env.N8N_FASHION_WEBHOOK_URL || 'https://ray-islands-news-usa.trycloudflare.com/webhook/customer-fashion';
-    if (n8nWebhookUrl && chatMessage && !req.headers['x-from-n8n']) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 300);
-        await fetch(n8nWebhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-from-n8n': 'true' },
-          body: JSON.stringify({
-            message: chatMessage,
-            sessionId: req.sessionId || req.headers['x-session-id'] || 'web-guest',
-            userId: req.user?.id || null,
-            source: 'vercel-web-chatbot',
-            timestamp: new Date().toISOString(),
-          }),
-          signal: controller.signal,
-        }).catch(() => {});
-        clearTimeout(timer);
-      } catch (_) {}
+    // Fire-and-forget trigger to n8n Webhook (Flow 04 for support/order, Flow 01 for fashion)
+    if (chatMessage) {
+      const isSupportQuery = /đơn hàng|gặp nhân viên|khiếu nại|đổi hàng|hoàn tiền|hỗ trợ|chăm sóc|tổng đài|ord-/i.test(chatMessage);
+      const webhookPath = isSupportQuery ? 'customer-support' : 'customer-fashion';
+      await triggerN8nWebhook(req, webhookPath, {
+        message: chatMessage,
+        conversationId: conversationId || null,
+        sessionId: req.sessionId || req.headers['x-session-id'] || 'web-guest',
+        userId: req.user?.id || null,
+      });
     }
     if (chatMessage.length > MAX_MESSAGE_LENGTH) {
       return sendError(res, `Tin nhắn không được vượt quá ${MAX_MESSAGE_LENGTH} ký tự`, 400);
@@ -250,6 +241,15 @@ async function dispatchAgent(req, res, next) {
     const { agentId, message, history, contextSummary } = req.body;
     if (!message && !req.body.image) {
       return sendError(res, 'Vui lòng cung cấp nội dung câu hỏi cho Agent', 400);
+    }
+
+    if (agentId === 'bi_agent') {
+      await triggerN8nWebhook(
+        req,
+        'admin-bi-trigger',
+        { period: '30d', adminEmail: req.user?.email || 'admin@routine.vn' },
+        { 'x-routine-admin-key': 'routine-admin-key-2026' }
+      );
     }
 
     const result = await agentRouter.routeAndExecute(
