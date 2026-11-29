@@ -1,5 +1,6 @@
 const biService = require('../services/businessIntelligenceService');
 const { sendSuccess, sendError } = require('../utils/response');
+const { agentRouter } = require('../agents');
 
 /**
  * GET /api/v1/bi/overview
@@ -104,8 +105,39 @@ async function askAssistant(req, res) {
     if (!question || typeof question !== 'string') {
       return sendError(res, 'Vui lòng cung cấp câu hỏi hợp lệ', 400);
     }
-    const data = await biService.askAdminBiAssistant({ question, history });
-    return sendSuccess(res, data, 'Trợ lý AI đã giải đáp');
+
+    try {
+      // 1. Định tuyến qua BI Agent trong hệ sinh thái Multi-Agent
+      const agentResult = await agentRouter.routeAndExecute(
+        {
+          agentId: 'bi_agent',
+          message: question,
+          history,
+        },
+        {
+          user: req.user,
+          isAdminRoute: true,
+          domain: 'BI',
+        }
+      );
+
+      return sendSuccess(
+        res,
+        {
+          success: true,
+          answer: agentResult.answer || agentResult.text,
+          toolsUsed: agentResult.toolsUsed,
+          source: 'MULTI_AGENT_BI',
+          timestamp: new Date().toISOString(),
+        },
+        'Trợ lý AI đã giải đáp'
+      );
+    } catch (agentErr) {
+      console.warn('[biController] AgentRouter gặp lỗi, chuyển sang fallback truyền thống:', agentErr.message);
+      // 2. Fallback an toàn đảm bảo 100% không gián đoạn dịch vụ
+      const fallbackData = await biService.askAdminBiAssistant({ question, history });
+      return sendSuccess(res, fallbackData, 'Trợ lý AI đã giải đáp (fallback)');
+    }
   } catch (error) {
     return sendError(res, error.message, 500);
   }

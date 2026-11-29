@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const permissionEngine = require('../agents/core/PermissionEngine');
 
 /**
  * Middleware định danh người dùng (User hoặc Guest)
@@ -35,23 +36,28 @@ function identifyUser(req, res, next) {
 
     if (sessionId) {
       const cleanSessionId = String(sessionId).trim().replace(/^(guest_)+/, '');
-      req.identityId = `guest_${cleanSessionId}`;
-      req.sessionId = cleanSessionId;
+      const verified = permissionEngine.verifyGuestSession(cleanSessionId);
+      const effectiveId = verified ? verified.sessionId : cleanSessionId;
+      req.identityId = `guest_${effectiveId}`;
+      req.sessionId = effectiveId;
+      req.isSessionTrusted = verified ? verified.trusted : false;
       req.isAuth = false;
       return next();
     }
 
-    // 3. Tự động sinh session id duy nhất cho khách vãng lai (không gộp chung IP)
+    // 3. Tự động sinh session id duy nhất có chữ ký số HMAC cho khách vãng lai
     const crypto = require('crypto');
-    const newGuestId = 'g_' + (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 12) + Date.now().toString(36));
-    req.identityId = `guest_${newGuestId}`;
-    req.sessionId = newGuestId;
+    const rawId = 'g_' + (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 12) + Date.now().toString(36));
+    const signedGuestId = permissionEngine.signGuestSession(rawId);
+    req.identityId = `guest_${rawId}`;
+    req.sessionId = rawId;
+    req.isSessionTrusted = true;
     req.isAuth = false;
 
-    // Gắn session id vào header để client lưu trữ lại
-    res.setHeader('x-session-id', newGuestId);
+    // Gắn session id đã ký vào header để client lưu trữ lại
+    res.setHeader('x-session-id', signedGuestId);
     if (res.cookie) {
-      res.cookie('routine_session_id', newGuestId, { maxAge: 30 * 24 * 3600 * 1000, httpOnly: false });
+      res.cookie('routine_session_id', signedGuestId, { maxAge: 30 * 24 * 3600 * 1000, httpOnly: false });
     }
     next();
   } catch (error) {

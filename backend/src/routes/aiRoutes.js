@@ -15,6 +15,13 @@ router.post('/stylist', identifyUser, aiController.getOutfitRecommendation);
 // POST /api/v1/ai/suggest (Yêu cầu đăng nhập, tương thích ngược với API cũ)
 router.post('/suggest', authenticate, aiController.getRoutineSuggestions);
 
+// Enterprise Multi-Agent Router Endpoints
+// POST /api/v1/ai/agent/dispatch (Định tuyến yêu cầu qua Enterprise Agent Router)
+router.post('/agent/dispatch', identifyUser, aiController.dispatchAgent);
+
+// GET /api/v1/ai/agents (Liệt kê các Agent và công cụ có quyền truy cập)
+router.get('/agents', identifyUser, aiController.listAgents);
+
 router.get('/conversations/:id', identifyUser, conversationController.getCustomerMessages);
 router.get('/conversations/:id/messages', identifyUser, conversationController.getCustomerMessages);
 router.post('/conversations/:id/handoff', identifyUser, conversationController.decideHandoff);
