@@ -1,5 +1,6 @@
 const analyticsService = require('../services/analyticsService');
 const { sendSuccess, sendError } = require('../utils/response');
+const { triggerN8nWebhook } = require('../utils/n8nTrigger');
 
 /**
  * POST /api/v1/analytics/track (Public tracking endpoint)
@@ -45,6 +46,12 @@ async function getOverview(req, res) {
  */
 async function getDashboard(req, res) {
   try {
+    await triggerN8nWebhook(
+      req,
+      'admin-bi-trigger',
+      { period: req.query?.scope || '30d', adminEmail: req.user?.email || 'admin@routine.vn' },
+      { 'x-routine-admin-key': 'routine-admin-key-2026' }
+    );
     const { scope } = req.query;
     const data = await analyticsService.getDashboardStats({ scope });
     return sendSuccess(res, data, 'Lấy dữ liệu Dashboard quản trị thành công');
