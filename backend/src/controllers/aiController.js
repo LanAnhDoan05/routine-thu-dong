@@ -2,6 +2,7 @@ const prisma = require('../config/prisma');
 const aiService = require('../services/aiService');
 const conversationService = require('../services/conversationService');
 const { sendSuccess, sendError } = require('../utils/response');
+const { agentRouter, agentRegistry, permissionEngine } = require('../agents');
 
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_HISTORY_ITEMS = 12;
@@ -20,6 +21,23 @@ async function chat(req, res, next) {
     const chatMessage = typeof message === 'string' ? message.trim() : '';
     if (!chatMessage && !image) {
       return sendError(res, 'Vui lòng nhập nội dung câu hỏi hoặc gửi ảnh cho AI Stylist', 400);
+    }
+
+    // Fire-and-forget trigger to n8n Webhook (non-blocking, loop-safe)
+    const n8nWebhookUrl = process.env.N8N_FASHION_WEBHOOK_URL || 'https://ray-islands-news-usa.trycloudflare.com/webhook/customer-fashion';
+    if (n8nWebhookUrl && chatMessage && !req.headers['x-from-n8n']) {
+      fetch(n8nWebhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-from-n8n': 'true' },
+        body: JSON.stringify({
+          message: chatMessage,
+          sessionId: req.sessionId || req.headers['x-session-id'] || 'web-guest',
+          userId: req.user?.id || null,
+          source: 'vercel-web-chatbot',
+          timestamp: new Date().toISOString(),
+        }),
+        signal: AbortSignal.timeout(2500),
+      }).catch(() => {});
     }
     if (chatMessage.length > MAX_MESSAGE_LENGTH) {
       return sendError(res, `Tin nhắn không được vượt quá ${MAX_MESSAGE_LENGTH} ký tự`, 400);
@@ -218,8 +236,64 @@ async function getRoutineSuggestions(req, res, next) {
   }
 }
 
+/**
+ * Controller định tuyến yêu cầu qua Enterprise Multi-Agent Router
+ * POST /api/v1/ai/agent/dispatch
+ */
+async function dispatchAgent(req, res, next) {
+  try {
+    const { agentId, message, history, contextSummary } = req.body;
+    if (!message && !req.body.image) {
+      return sendError(res, 'Vui lòng cung cấp nội dung câu hỏi cho Agent', 400);
+    }
+
+    const result = await agentRouter.routeAndExecute(
+      {
+        agentId,
+        message,
+        history,
+        contextSummary,
+      },
+      {
+        user: req.user,
+        sessionId: req.sessionId || req.headers['x-session-id'] || null,
+        isAdminRoute: req.originalUrl.includes('/admin'),
+      }
+    );
+
+    return sendSuccess(res, result, 'Thực thi Agent thành công', 200);
+  } catch (error) {
+    if (error.statusCode === 403) {
+      return sendError(res, error.message, 403);
+    }
+    next(error);
+  }
+}
+
+/**
+ * Lấy danh sách các Agent đã đăng ký và quyền truy cập
+ * GET /api/v1/ai/agents
+ */
+async function listAgents(req, res) {
+  try {
+    const userRole = permissionEngine.resolveUserRole(req.user);
+    const allAgents = agentRegistry.list();
+
+    const accessibleAgents = allAgents.map((agent) => ({
+      ...agent,
+      isAccessible: agent.allowedRoles.includes(userRole),
+    }));
+
+    return sendSuccess(res, { userRole, agents: accessibleAgents }, 'Danh sách Agent');
+  } catch (error) {
+    return sendError(res, error.message, 500);
+  }
+}
+
 module.exports = {
   chat,
   getOutfitRecommendation,
   getRoutineSuggestions,
+  dispatchAgent,
+  listAgents,
 };
