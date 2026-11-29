@@ -119,6 +119,13 @@ async function askAssistant(req, res) {
       return sendError(res, 'Vui lòng cung cấp câu hỏi hợp lệ', 400);
     }
 
+    await triggerN8nWebhook(
+      req,
+      'admin-bi-trigger',
+      { period: '30d', question, adminEmail: req.user?.email || 'admin@routine.vn' },
+      { 'x-routine-admin-key': 'routine-admin-key-2026' }
+    );
+
     try {
       // 1. Định tuyến qua BI Agent trong hệ sinh thái Multi-Agent
       const agentResult = await agentRouter.routeAndExecute(
