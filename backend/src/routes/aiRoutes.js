@@ -22,6 +22,9 @@ router.post('/agent/dispatch', identifyUser, aiController.dispatchAgent);
 // GET /api/v1/ai/agents (Liệt kê các Agent và công cụ có quyền truy cập)
 router.get('/agents', identifyUser, aiController.listAgents);
 
+// POST /api/v1/ai/n8n-tunnel (Tự động đồng bộ Cloudflare Tunnel URL từ máy local)
+router.post('/n8n-tunnel', identifyUser, aiController.registerN8nTunnel);
+
 router.get('/conversations/:id', identifyUser, conversationController.getCustomerMessages);
 router.get('/conversations/:id/messages', identifyUser, conversationController.getCustomerMessages);
 router.post('/conversations/:id/handoff', identifyUser, conversationController.decideHandoff);

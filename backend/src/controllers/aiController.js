@@ -3,7 +3,7 @@ const aiService = require('../services/aiService');
 const conversationService = require('../services/conversationService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { agentRouter, agentRegistry, permissionEngine } = require('../agents');
-const { triggerN8nWebhook } = require('../utils/n8nTrigger');
+const { triggerN8nWebhook, registerN8nTunnelUrl } = require('../utils/n8nTrigger');
 
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_HISTORY_ITEMS = 12;
@@ -304,10 +304,30 @@ async function listAgents(req, res) {
   }
 }
 
+/**
+ * Đăng ký URL Cloudflare Tunnel của n8n local tự động vào Database Production
+ * POST /api/v1/ai/n8n-tunnel
+ */
+async function registerN8nTunnel(req, res) {
+  try {
+    const adminKey = req.headers['x-routine-admin-key'] || '';
+    const expectedKey = process.env.ROUTINE_ADMIN_SERVICE_KEY || 'routine-admin-key-2026';
+    const isAdmin = req.user && String(req.user.role || '').toUpperCase() === 'ADMIN';
+    if (adminKey !== expectedKey && !isAdmin) {
+      return sendError(res, 'Không có quyền cập nhật n8n tunnel URL', 403);
+    }
+    const webhookBase = await registerN8nTunnelUrl(req.body?.url);
+    return sendSuccess(res, { webhookBase }, 'Cập nhật n8n tunnel URL thành công');
+  } catch (error) {
+    return sendError(res, error.message || 'URL không hợp lệ', 400);
+  }
+}
+
 module.exports = {
   chat,
   getOutfitRecommendation,
   getRoutineSuggestions,
   dispatchAgent,
   listAgents,
+  registerN8nTunnel,
 };
