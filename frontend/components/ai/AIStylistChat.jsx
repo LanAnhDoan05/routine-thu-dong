@@ -110,10 +110,21 @@ export default function AIStylistChat({ initialPrompt = "", currentProductId = n
   const conversationStorageKey = `routine_ai_conversation_${user?.id || "guest"}`;
 
   useEffect(() => {
-    const savedConversationId = window.localStorage.getItem(conversationStorageKey);
-    setConversationId(savedConversationId);
+    // Luôn làm mới khung chat AI mỗi khi tải lại trang (F5)
+    window.localStorage.removeItem(conversationStorageKey);
+    setConversationId(null);
     setHandoffDecision(null);
     seenStaffMessageIdsRef.current = new Set();
+    const freshWelcome = getWelcomeConfig(user);
+    setMessages([
+      {
+        id: "msg-welcome",
+        role: "ai",
+        text: freshWelcome.text,
+        outfit: null,
+        followUps: freshWelcome.chips,
+      },
+    ]);
   }, [conversationStorageKey]);
 
   useEffect(() => {
@@ -317,7 +328,6 @@ export default function AIStylistChat({ initialPrompt = "", currentProductId = n
 
       if (response.conversationId) {
         setConversationId(response.conversationId);
-        window.localStorage.setItem(conversationStorageKey, response.conversationId);
       }
       const responseProducts = Array.isArray(response.products) ? response.products : [];
       const displayOutfit = response.outfit || (responseProducts.length > 0
