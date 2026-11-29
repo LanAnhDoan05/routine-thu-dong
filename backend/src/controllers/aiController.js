@@ -28,7 +28,7 @@ async function chat(req, res, next) {
     if (n8nWebhookUrl && chatMessage && !req.headers['x-from-n8n']) {
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 1500);
+        const timer = setTimeout(() => controller.abort(), 300);
         await fetch(n8nWebhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-from-n8n': 'true' },
